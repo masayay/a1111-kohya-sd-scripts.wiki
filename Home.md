@@ -1,5 +1,5 @@
 # 利用方法
 
-[Networks](networks.md)
+[Networks](#networks)
 
-[Training](training.md)
+[Training](#training)
