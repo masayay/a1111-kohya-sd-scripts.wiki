@@ -1,5 +1,5 @@
 # 利用方法
 
-[Networks](#networks)
+[Networks](./wiki/networks)
 
-[Training](#training)
+[Training](./wiki/training)
