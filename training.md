@@ -1,0 +1,380 @@
+# トレーニング
+
+## SDXL Train Network
+
+SDXLのLoraを作成する
+
+![](./images/sdxl_train_network.jpg)
+
+### Network options
+
+参考：[LoRAの学習について](https://github.com/bmaltais/kohya_ss/blob/master/docs/train_network_README-ja.md)
+
+- no_metadata
+  - メタデータを出力先モデルに保存しない
+- save_model_as
+  - 保存する拡張子
+- unet_lr
+  - U-Netの学習率
+  - 通常の学習率（--learning_rateオプションで指定）とは異なる学習率を使う時に指定
+  - optimizer_typeによる違い
+    - 自動型（AdaFactor）: 自動で調整される為、設定値は無効となる
+    - 半自動型（DAdaptionn等）：Lrの基礎倍率を代入する（例：1.0）
+    - 手動型：Lrの値を代入する（例：0.0001）
+    - 参考：[としあきdiffusion Wiki - オプティマイザー](https://wikiwiki.jp/sd_toshiaki/%E3%82%AA%E3%83%97%E3%83%86%E3%82%A3%E3%83%9E%E3%82%A4%E3%82%B6%E3%83%BC)
+- text_encoder_lr
+  - Text Encoderの学習率
+  - 通常の学習率（--learning_rateオプションで指定）とは異なる学習率を使う時に指定
+  - 通常のLora作成では設定不要
+- network_weights
+  - 学習前に学習済みのLoRAの重みを読み込み、そこから追加で学習させる
+  - 設定不要
+- network_module
+  - LoRA作成では`networks.lora`を指定
+- network_dim
+  - LoRAのRANKを指定
+  - 16,32から始めLora影響が少ない場合は値を下げる
+  - 64以上は非推奨
+  - 参考：[SDXL LoRAのDim(Rank)の比較](https://note.com/redrayz/n/n69d696d72a80)
+- network_alpha
+  - アンダーフローを防ぎ安定して学習するための alpha 値を指定
+  - デフォルトは1
+  - 1,2,4で元画像とLoraとのバランスを確認しならが調整
+  - 参考：[LoRA学習のnetwork_alpha の値を変更すると、生成画像にどのような違いがあるか確認する](https://www.ipentec.com/document/software-stable-diffusion-lora-generated-images-due-to-differences-in-network-alpha#google_vignette)
+- network_dropout
+  - dropoutはネットワークの一部の出力をランダムに0にすることで過学習の抑制、ネットワークの性能向上等を図る手法
+  - 値は0.1~0.3が適正 、0.5を超える値は指定しない方が良い
+  - 参考：[Updates on 3 Jun. 2023, 2023/06/03](https://mygit.osfipin.com/release/113186032)
+- network_args
+  - 複数の引数を指定できる
+  - 例：`"conv_dim=4" "conv_alpha=1"`
+- network_train_unet_only
+  - U-Netに関連するLoRAモジュールのみ有効となる 
+  - SDXLのLora作成では`チェック推奨`
+- network_train_text_encoder_only
+  - Text Encoderに関連するLoRAモジュールのみ有効となる 
+  - SDXLのLora作成では`チェック非推奨`
+- training_comment
+  - メタデータに記録する任意のコメント文字列
+- dim_from_weights
+  - dim (rank)をnetwork_weightsで指定した重みから自動で決定する
+- scale_weight_norms
+  - 重みの値をスケーリングして勾配爆発を防ぐ（1が初期値としては適当）
+- base_weights
+  - 学習前にあらかじめモデルにマージするnetworkの重みファイル
+- base_weights_multiplier
+  - 学習前にあらかじめモデルにマージするnetworkの重みの倍率
+- no_half_vae
+  - mixed precisionでも fp16/bf16 VAEを使わずfloat VAEを使う
+
+### Model options
+
+- v2
+  - SDXLモデルでは`チェック不要`
+  - v2.xのStable Diffusionモデルを使う場合に指定
+  - 512x512のv2-baseモデルと、768x768のv2モデルの二種類
+- v_parameterization
+  - SDXLモデルでは`チェック不要`
+  - v2モデルのサンプリング方法変更を有効化する
+- pretrained_model_name_or_path
+ - 追加学習を行う元となるモデルを指定
+ - Stable Diffusionのcheckpointファイル（.ckptまたは.safetensors）
+ - Diffusersのローカルディスクにあるモデルディレクトリ
+ - DiffusersのモデルID（"stabilityai/stable-diffusion-2"など）
+- tokenizer_cache_dir
+  - Hugging Faceからダウンロードするトークナイザーのキャッシュディレクトリを指定
+
+### Dataset Config options
+
+- dataset_config
+  - データセットの設定を記述した .toml ファイルを指定
+  - 参考：[step 2. 設定ファイルの記述](https://github.com/kohya-ss/sd-scripts/blob/main/docs/train_README-ja.md#step-2-%E8%A8%AD%E5%AE%9A%E3%83%95%E3%82%A1%E3%82%A4%E3%83%AB%E3%81%AE%E8%A8%98%E8%BF%B0-1)
+
+### Dataset options
+
+- train_data_dir
+  - オプションで前述の学習用データのフォルダを（画像を含むフォルダではなく、その親フォルダ）
+  - `dataset_config`を指定する場合不要
+- cache_info
+  - メタ情報（キャプションとサイズ）をキャッシュしてデータセット読み込みを高速化する
+  - DreamBooth方式のみ有効
+- shuffle_caption
+  - 学習時のキャプションについて、カンマ区切りの各部分をシャッフルしながら学習
+- caption_separator
+  - captionの区切り文字
+  - デフォルト: `,`
+- caption_extension
+  - 読み込むcaptionファイルの拡張子
+- caption_extention
+  - 読み込むcaptionファイルの拡張子（スペルミス版）
+- keep_tokens
+  - captionのシャッフル時に、先頭からこの個数のトークンをシャッフルしないで残す（トークンはカンマ区切りの各部分を意味する）
+- keep_tokens_separator
+  - captionを固定部分と可変部分に分けるためのカスタム区切り文字。この区切り文字より前のトークンはシャッフルされない。
+  - 指定しない場合、`keep_tokens`が固定部分のトークン数として使用される。
+- secondary_separator
+  - captionのセカンダリ区切り文字
+  - この区切り文字はcaptionのドロップやシャッフル後にcaption_separatorに置き換えられる
+- enable_wildcard
+  - captionのワイルドカードを有効にする（例：'{image\|picture\|rendition}'）
+- caption_prefix
+  - captionのテキストの先頭に付ける文字列
+- caption_suffix
+  - captionのテキストの末尾に付ける文字列
+- color_aug
+  - 学習時に色合いのaugmentationを有効にする
+- flip_aug
+  - 学習時に左右反転のaugmentationを有効にする
+- face_crop_aug_range
+  - 学習時に顔を中心とした切り出しaugmentationを有効にするときは倍率を指定する（例：2.0, 4.0
+- random_crop
+  - ランダムな切り出しを有効にする（顔を中心としたaugmentationを行うときに画風の学習用に指定する）
+- debug_dataset
+  - デバッグ用に学習データを画面表示する（学習は行わない）
+- resolution
+  - 学習時の画像解像度
+  - SDXLでは`1024`
+- cache_latents
+  - `チェック推奨`
+  - 使用VRAMを減らすためVAEの出力をメインメモリにキャッシュする
+  - `flip_aug`以外のaugmentationは使えなくなる
+  - 全体の学習速度が若干速くなる
+- cache_latents_to_disk
+  - `チェック推奨`
+  - VRAM削減のためにlatentをディスクにcacheする
+- enable_bucket
+  - Aspect Ratio Bucketingを使うか否か
+  - 参考：[Aspect Ratio Bucketing](https://github.com/kohya-ss/sd-scripts/blob/main/docs/train_README-ja.md#aspect-ratio-bucketing)
+- min_bucket_reso
+  - bucketの最小解像度
+- max_bucket_reso
+  - bucketの最大解像度
+- bucket_reso_steps
+  - bucketの解像度の単位、8で割り切れる値を推奨
+- bucket_no_upscale
+  - 画像を拡大せずbucketを作成
+- token_warmup_min
+  - タグ数をN個から増やしながら学習する
+- token_warmup_step
+  - N（N<1ならNmax_train_steps）ステップでタグ長が最大になる
+  - デフォルトは0（最初から最大）
+- dataset_class
+  - 任意のデータセットを用いるときのクラス名 (package.module.Class)
+- caption_dropout_rate
+  - captionをdropoutする割合
+- caption_dropout_every_n_epochs
+  - captionを指定エポックごとにdropoutする
+- caption_tag_dropout_rate
+  - カンマ区切りのタグをdropoutする割合
+- reg_data_dir
+  - 正則化画像データのディレクトリ
+- in_json
+  - データセットのmetadataのjsonファイル
+- dataset_repeats
+  - キャプションでの学習時にデータセットを繰り返す回数
+
+### Training options
+
+- output_dir
+  - 学習後のモデル出力先ディレクトリ
+- output_name
+  - 習後のモデル出力先ディレクトリ
+- huggingface_repo_id
+  - huggingfaceにアップロードするリポジトリ名
+- huggingface_repo_type
+  - huggingfaceにアップロードするリポジトリ名
+- huggingface_path_in_repo
+  - huggingfaceにアップロードするファイルのパス
+- huggingface_token
+  - huggingfaceのトークン
+- huggingface_repo_visibility
+  -  huggingfaceにアップロードするリポジトリの公開設定
+- save_state_to_huggingface
+  - huggingfaceにstateを保存する
+- resume_from_huggingface
+  - huggingfaceから学習を再開する
+- async_upload
+  - huggingfaceに非同期でアップロードする
+- save_precision
+  - 保存時に精度を変更して保存する
+- save_every_n_epochs
+  - 学習中のモデルを指定エポックごとに保存する
+- save_every_n_steps
+  - 学習中のモデルを指定ステップごとに保存する
+- save_n_epoch_ratio
+  - 学習中のモデルを指定のエポック割合で保存する
+  - たとえば5を指定すると最低5個のファイルが保存される
+- save_last_n_epochs
+  - 指定エポックごとにモデルを保存するとき最大Nエポック保存する（古いチェックポイントは削除する）
+- save_last_n_epochs_state
+  - 最大Nエポックstateを保存する（--save_last_n_epochsの指定を上書きする）
+- save_last_n_steps
+  - 指定ステップごとにモデルを保存するとき、このステップ数経過するまで保存する（このステップ数経過したら削除する）
+- save_last_n_steps_state
+  - 指定ステップごとにstateを保存するとき、このステップ数経過するまで保存する
+  - このステップ数経過したら削除する。--save_last_n_stepsを上書きする）
+- save_state
+  - optimizerなど学習状態も含めたstateをモデル保存時に追加で保存する
+- save_state_on_train_end
+  - optimizerなど学習状態も含めたstateを学習完了時に保存する
+- resume
+  - 学習再開するモデルのstate
+- train_batch_size
+  - 学習時のバッチサイズ
+- max_token_length
+  - text encoderのトークンの最大長（未指定で75、150または225が指定可）
+- mem_eff_attn
+  - CrossAttentionに省メモリ版attentionを使う
+- torch_compile
+  - torch.compile を使う
+  - torch_compileを有効化した場合、xformerではなくsdpaを利用する
+  - 参考：[PyTorch 2.0の新機能「torch.compile」使ってみた](https://www.mattari-benkyo-note.com/2023/03/18/torch-compile/)
+- dynamo_backend
+  - dynamoのbackendの種類（デフォルトは inductor）
+- xformers
+  - CrossAttentionにxformersを使う
+  - xformersをインストールしていない場合やエラーとなる場合`mem_eff_attn`を利用する
+- sdpa
+  - CrossAttentionにsdpaを使う（PyTorch 2.0が必要）
+- vae
+  - VAEを入れ替える場合、VAEのcheckpointファイルまたはディレクトリ
+  - Stable Diffusionのcheckpoint、VAEのcheckpointファイル、DiffusesのモデルまたはVAE（ともにローカルまたはHugging FaceのモデルIDが指定できる）
+- max_train_steps
+  - 最大学習ステップ数
+- max_train_epochs
+  - 学習エポック数（max_train_stepsを上書き）
+- max_data_loader_n_workers
+  - DataLoaderの最大プロセス数
+  - 小さい値ではメインメモリの使用量が減りエポック間の待ち時間が減りますが、データ読み込みは遅くなる
+- persistent_data_loader_workers
+  - DataLoaderのワーカーを持続させる 
+  - エポック間の時間差を少なくするのに有効だが、より多くのメモリを消費する可能性がある
+- seed
+  - 学習時の乱数のse
+- gradient_checkpointing
+  - grandient checkpointingを有効にする
+  - gradient_checkpointingは逆伝搬に必要な順伝搬の履歴を全て保存せず、一部を残して必要になったら再計算するという手法
+- gradient_accumulation_steps
+  - 学習時に逆伝播をする前に勾配を合計するステップ数
+- mixed_precision
+  - 混合精度を使う場合、その精度
+- full_fp16
+  - 勾配を通常のfloat32からfloat16（fp16）に変更して学習する
+  - `mixed_precision`をチェックする
+- full_bf16
+  - 勾配も含めてbf16で学習する
+- fp8_base
+  - base modelにfp8を使う
+- ddp_timeout
+  - DDPのタイムアウト（分、Noneでaccelerateのデフォルト）
+- ddp_gradient_as_bucket_view
+  - DDPでgradient_as_bucket_viewを有効にする
+- ddp_static_graph
+  - DDPでstatic_graphを有効にする
+- clip_skip
+  - text encoderの後ろからn番目の層の出力を用いる（nは1以上）
+- logging_dir
+  - ログ出力を有効にしてこのディレクトリにTensorBoard用のログを出力する
+- log_with
+  - ログ出力に使用するツール (allを指定するとTensorBoardとWandBの両方が使用される)
+- log_prefix
+  - ログディレクトリ名の先頭に追加する文字列
+- log_tracker_name
+  - ログ出力に使用するtrackerの名前、省略時はスクリプトごとのデフォルト名
+- wandb_run_name
+  - wandb ログに表示される特定の実行の名前
+- log_tracker_config
+  - ログ出力に使用するtrackerの設定ファイルのパス
+- wandb_api_key
+  - WandB APIキーを指定して学習開始前にログインする（オプション）
+- noise_offset
+  - Noise offsetを有効にしてこの値を設定する（有効にする場合は0.1程度を推奨）
+- noise_offset_random_strength
+  - noise offsetにおいて、0からnoise_offsetの間でランダムな強度を使用
+- multires_noise_iterations
+  - Multires noiseを有効にしてこのイテレーション数を設定する（有効にする場合は6-10程度を推奨）
+- ip_noise_gamma
+  - input perturbation noiseを有効にする。正則化に使用される。推奨値: 0.1程度
+- ip_noise_gamma_random_strength
+  - input perturbation noiseにおいて、0からip_noise_gammaの間でランダムな強度を使用
+- multires_noise_discount
+  - Multires noiseのdiscount値を設定する
+  - `multires_noise_iterations`指定時のみ有効
+- adaptive_noise_scale
+  - latentの平均値の絶対値 * この値をnoise_offsetに加算する
+  - Noneの場合は無効、デフォルト
+- zero_terminal_snr
+  - noise schedulerのbetasを修正して、zero terminal SNRを強制す
+- min_timestep
+  - U-Net学習時のtime stepの最小値を設定する
+  - 0999で指定、省略時はデフォルト値(0)
+- max_timestep
+  - U-Net学習時のtime stepの最大値を設定する
+  - 11000で指定、省略時はデフォルト値(1000)
+- loss_type
+  - 使用する損失関数の種類（L2、Huber、またはsmooth L1）
+  - デフォルトはL2
+- huber_schedule
+  - Huber損失のスケジューリング方法（constant、exponential、またはSNRベース）
+  - loss_typeが`huber`または`smooth_l1`の場合に有効、デフォルトは snr
+- huber_c
+  - Huber損失のパラメータ。loss_typeがhuberまたはsmooth l1の場合に有効
+  - デフォルト は0.1
+- lowram
+  - メインメモリが少ない環境向け最適化を有効にする
+- highvram
+  - VRAMが少ない環境向け最適化を無効にする
+  - たとえば各latentのキャッシュ後のCUDAキャッシュクリアを行わない等（VRAMが多い環境向け）
+- sample_every_n_steps
+  - 学習中のモデルで指定ステップごとにサンプル出力す
+- sample_at_first
+  - 学習前にサンプル出力する
+- sample_every_n_epochs
+  - 学習中のモデルで指定エポックごとにサンプル出力する（ステップ数指定を上書きします）
+- sample_prompts
+  - 学習中モデルのサンプル出力用プロンプトのファイ
+- sample_sampler
+  - サンプル出力時のサンプラー（スケジューラ）の種類
+- config_file
+  - ハイパーパラメータを引数ではなく.tomlファイルで渡す
+- output_config
+  - 引数を.tomlファイルに出力する
+- metadata_title
+  - メタデータに書き込まれるモデルタイトル、省略時はoutput_name
+- metadata_author
+  - メタデータに書き込まれるモデル作者名
+- metadata_description
+  - メタデータに書き込まれるモデル説明
+- metadata_license
+  - メタデータに書き込まれるモデルライセンス
+- metadata_tags
+  - メタデータに書き込まれるモデルタグ、カンマ区切り
+- prior_loss_weight
+  - 正則化画像のlossの重み
+
+### Optimizer options
+
+- optimizer_type OPTIMIZER_TYPE
+  - オプティマイザの種類
+- use_8bit_adam
+  - 8bit Adamオプティマイザを使う（bitsandbytesのインストールが必要）
+- use_lion_optimizer
+  - Lionオプティマイザを使う（ lion-pytorch のインストールが必要）
+- learning_rate
+  - 学習率
+- max_grad_norm
+  - 勾配正規化の最大norm、0でclippingを行わない
+- optimizer_args
+  - オプティマイザの追加引数（例： "weight_decay=0.01 betas=0.9, 0.999 ..."）
+- lr_scheduler_type
+  - 使用するスケジューラ
+- lr_scheduler_args
+  - スケジューラの追加引数（例： "T_max=100"）
+- lr_scheduler
+  - 学習率のスケジューラ
+- lr_warmup_steps
+  - 学習率のスケジューラをウォームアップするステップ数（デフォルト0）
+- lr_scheduler_num_cycles
+  - cosine with restartsスケジューラでのリスタート回数
+- lr_scheduler_power
+  - polynomialスケジューラでのpolynomial power
