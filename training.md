@@ -77,10 +77,10 @@ SDXLのLoraを作成する
   - SDXLモデルでは`チェック不要`
   - v2モデルのサンプリング方法変更を有効化する
 - pretrained_model_name_or_path
- - 追加学習を行う元となるモデルを指定
- - Stable Diffusionのcheckpointファイル（.ckptまたは.safetensors）
- - Diffusersのローカルディスクにあるモデルディレクトリ
- - DiffusersのモデルID（"stabilityai/stable-diffusion-2"など）
+  - 追加学習を行う元となるモデルを指定
+  - Stable Diffusionのcheckpointファイル（.ckptまたは.safetensors）
+  - Diffusersのローカルディスクにあるモデルディレクトリ
+  - DiffusersのモデルID（"stabilityai/stable-diffusion-2"など）
 - tokenizer_cache_dir
   - Hugging Faceからダウンロードするトークナイザーのキャッシュディレクトリを指定
 
